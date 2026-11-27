@@ -3,6 +3,7 @@ import Foundation
 struct ScanProgress: Sendable {
     var itemCount: Int
     var currentFolder: String
+    var fraction: Double  // estimated, 0...0.99 while scanning
 }
 
 struct ScanResult: Sendable {
@@ -47,7 +48,7 @@ enum Scanner {
             INSERT INTO volumes (uuid, name, capacity, used, format) VALUES (?, ?, ?, ?, ?)
             ON CONFLICT(uuid) DO UPDATE SET name = excluded.name, capacity = excluded.capacity,
                 used = excluded.used, format = excluded.format
-            RETURNING id
+            RETURNING id, item_count
             """)
         upsert.bind(1, uuid)
         upsert.bind(2, volume.name)
@@ -56,7 +57,20 @@ enum Scanner {
         upsert.bind(5, volume.format)
         guard try upsert.step() else { throw DatabaseError(description: "Volume upsert returned no id") }
         let volumeID = upsert.int64(0)
+        let previousItemCount = upsert.optionalInt64(1) ?? 0  // 0 on a first scan
         upsert.reset()
+
+        // The total is unknown until the walk ends, so progress is an estimate:
+        // a re-scan compares with the previous item count, a first scan compares
+        // the bytes seen so far with the drive's used space.
+        let usedBytes = volume.capacity - volume.available
+        var bytesSeen: Int64 = 0
+        func estimatedFraction(_ count: Int) -> Double {
+            let fraction = previousItemCount > 0
+                ? Double(count) / Double(previousItemCount)
+                : Double(bytesSeen) / Double(max(usedBytes, 1))
+            return min(fraction, 0.99)
+        }
 
         let clear = try db.prepare("DELETE FROM items WHERE volume_id = ?")
         clear.bind(1, volumeID)
@@ -105,7 +119,9 @@ enum Scanner {
             insert.bind(3, name)
             insert.bind(4, path)
             insert.bind(5, isDir ? 1 : 0)
-            insert.bind(6, isDir ? nil : values?.fileSize.map(Int64.init))
+            let size = isDir ? nil : values?.fileSize.map(Int64.init)
+            bytesSeen += size ?? 0
+            insert.bind(6, size)
             insert.bind(7, values?.contentModificationDate.map { Int64($0.timeIntervalSince1970) })
             insert.bind(8, values?.creationDate.map { Int64($0.timeIntervalSince1970) })
             insert.bind(9, ext.isEmpty ? nil : ext)
@@ -118,7 +134,8 @@ enum Scanner {
             }
             count += 1
             if count % 500 == 0 {
-                progress(ScanProgress(itemCount: count, currentFolder: currentFolder))
+                progress(ScanProgress(itemCount: count, currentFolder: currentFolder,
+                                      fraction: estimatedFraction(count)))
             }
         }
 

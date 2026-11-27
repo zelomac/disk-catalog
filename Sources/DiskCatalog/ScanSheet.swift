@@ -9,8 +9,7 @@ struct ScanSheet: View {
 
             switch scan.state {
             case .scanning(let progress):
-                ProgressView()
-                    .progressViewStyle(.linear)
+                ThinProgressBar(fraction: progress.fraction)
                 Text("\(progress.itemCount.formatted()) items")
                 Text(progress.currentFolder.isEmpty ? " " : progress.currentFolder)
                     .font(.caption)

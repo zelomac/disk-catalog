@@ -23,7 +23,7 @@ final class ScanController {
 
     func start(_ volume: MountedVolume) {
         self.volume = volume
-        state = .scanning(ScanProgress(itemCount: 0, currentFolder: ""))
+        state = .scanning(ScanProgress(itemCount: 0, currentFolder: "", fraction: 0))
         let work = Task.detached(priority: .userInitiated) { [weak self] in
             try Scanner.scan(volume) { progress in
                 Task { @MainActor in self?.report(progress) }
