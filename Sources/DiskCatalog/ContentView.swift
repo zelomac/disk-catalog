@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     @ViewState private var mounted = MountedVolumes()
+    @ViewState private var scan = ScanController()
 
     var body: some View {
         Group {
@@ -22,6 +23,8 @@ struct ContentView: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
+                        Spacer()
+                        Button("Catalog") { scan.start(volume) }
                     }
                     .padding(.vertical, 2)
                 }
@@ -30,6 +33,12 @@ struct ContentView: View {
         .navigationTitle("Mounted Drives")
         .toolbar {
             Button("Refresh", systemImage: "arrow.clockwise") { mounted.refresh() }
+        }
+        .sheet(isPresented: Binding(
+            get: { scan.volume != nil },
+            set: { if !$0 { scan.dismiss() } }
+        )) {
+            ScanSheet(scan: scan)
         }
     }
 
