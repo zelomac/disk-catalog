@@ -1,22 +1,33 @@
 import AppKit
 import Observation
 
-/// Runs one scan at a time off the main thread and publishes its state to the UI.
+/// Scans one drive, or several in a row (Batch Scan), off the main thread,
+/// and publishes progress and results to the UI.
 @MainActor
 @Observable
 final class ScanController {
     enum State {
         case scanning(ScanProgress)
-        case finished(ScanResult)
+        case finished
         case cancelled
-        case failed(String)
     }
 
-    private(set) var volume: MountedVolume?
-    private(set) var state: State = .cancelled
-    /// After "Rescan and Eject": what happened when ejecting, for the sheet.
-    private(set) var ejectOutcome: String?
+    /// What happened to one drive.
+    struct Outcome: Identifiable {
+        let id = UUID()
+        let name: String
+        let result: ScanResult?  // nil if the scan failed
+        let error: String?
+        let ejectMessage: String?  // after "Rescan and Eject"
+    }
+
+    private(set) var volume: MountedVolume?  // the drive being scanned; nil when no sheet is shown
+    private(set) var state: State = .finished
+    private(set) var position = 0  // 1-based index of the drive being scanned
+    private(set) var total = 0
+    private(set) var outcomes: [Outcome] = []
     private var work: Task<ScanResult, Error>?
+    private var cancelRequested = false
 
     var isScanning: Bool {
         if case .scanning = state { return true }
@@ -24,30 +35,51 @@ final class ScanController {
     }
 
     func start(_ volume: MountedVolume, ejectWhenDone: Bool = false) {
-        self.volume = volume
-        ejectOutcome = nil
+        start([volume], ejectWhenDone: ejectWhenDone)
+    }
+
+    /// Scans the drives one after another. A failure moves on to the next drive;
+    /// Cancel stops the whole queue.
+    func start(_ volumes: [MountedVolume], ejectWhenDone: Bool = false) {
+        guard !volumes.isEmpty, !isScanning else { return }
+        outcomes = []
+        total = volumes.count
+        cancelRequested = false
         state = .scanning(ScanProgress(itemCount: 0, currentFolder: "", fraction: 0))
-        let icon = VolumeIcon.pngData(for: volume.url)  // AppKit drawing: do it here, on the main thread
-        let work = Task.detached(priority: .userInitiated) { [weak self] in
-            try Scanner.scan(volume, icon: icon) { progress in
-                Task { @MainActor in self?.report(progress) }
-            }
-        }
-        self.work = work
         Task {
-            do {
-                let result = try await work.value
-                if ejectWhenDone { ejectOutcome = await Self.eject(volume.url) }
-                state = .finished(result)
-            } catch is CancellationError {
-                state = .cancelled
-            } catch {
-                state = .failed(String(describing: error))
+            for (index, volume) in volumes.enumerated() {
+                if cancelRequested { break }
+                self.volume = volume
+                position = index + 1
+                state = .scanning(ScanProgress(itemCount: 0, currentFolder: "", fraction: 0))
+                let icon = VolumeIcon.pngData(for: volume.url)  // AppKit drawing: main thread
+                // The controller lives as long as the window, so holding it here is fine.
+                let work = Task.detached(priority: .userInitiated) {
+                    try Scanner.scan(volume, icon: icon) { progress in
+                        Task { @MainActor in self.report(progress) }
+                    }
+                }
+                self.work = work
+                do {
+                    let result = try await work.value
+                    let ejectMessage = ejectWhenDone ? await Self.eject(volume.url) : nil
+                    outcomes.append(Outcome(name: volume.name, result: result, error: nil,
+                                            ejectMessage: ejectMessage))
+                } catch is CancellationError {
+                    cancelRequested = true
+                } catch {
+                    outcomes.append(Outcome(name: volume.name, result: nil,
+                                            error: String(describing: error), ejectMessage: nil))
+                }
             }
+            state = cancelRequested ? .cancelled : .finished
         }
     }
 
-    func cancel() { work?.cancel() }
+    func cancel() {
+        cancelRequested = true
+        work?.cancel()
+    }
 
     func dismiss() {
         guard !isScanning else { return }
@@ -60,9 +92,9 @@ final class ScanController {
         await Task.detached {
             do {
                 try NSWorkspace.shared.unmountAndEjectDevice(at: url)
-                return "The drive was ejected. You can unplug it."
+                return "Ejected. You can unplug it."
             } catch {
-                return "Could not eject the drive: \(error.localizedDescription)"
+                return "Could not eject: \(error.localizedDescription)"
             }
         }.value
     }

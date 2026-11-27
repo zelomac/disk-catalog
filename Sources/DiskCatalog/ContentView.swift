@@ -17,6 +17,7 @@ struct ContentView: View {
     @ViewState private var dismissedOffers = Set<String>()
     /// Drives the user never wants a re-scan offer for: volume UUIDs, one per line.
     @AppStorage("neverOfferRescan") private var neverOfferRescan = ""
+    @ViewState private var showBatchScan = false
 
     var body: some View {
         NavigationStack {
@@ -89,6 +90,20 @@ struct ContentView: View {
                 }
             }
             .help("Catalog a connected drive")
+
+            Button("Batch Scan…", systemImage: "square.stack.3d.down.right") { showBatchScan = true }
+                .help("Catalog several connected drives in a row")
+                .popover(isPresented: $showBatchScan, arrowEdge: .bottom) {
+                    BatchScanPicker(
+                        drives: mounted.volumes,
+                        catalogedKeys: Set(store.volumes.map(\.uuid)),
+                        start: { drives, eject in
+                            showBatchScan = false
+                            dismissedOffers.formUnion(drives.map(\.catalogKey))
+                            scan.start(drives, ejectWhenDone: eject)
+                        }
+                    )
+                }
 
             Picker("View", selection: $viewMode) {
                 Label("List", systemImage: "list.bullet").tag(ViewMode.list)
