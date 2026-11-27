@@ -10,14 +10,16 @@ struct ContentView: View {
     @ViewState private var store = CatalogStore()
     @ViewState private var searchText = ""
     @ViewState private var volumeToDelete: CatalogVolume?
+    @ViewState private var selected: CatalogNode?
     @AppStorage("viewMode") private var viewMode = ViewMode.list
+    @AppStorage("showInspector") private var showInspector = true
 
     var body: some View {
         NavigationStack {
             Group {
                 if !searchText.trimmingCharacters(in: .whitespaces).isEmpty {
                     SearchResultsView(store: store, query: searchText,
-                                      driveRoots: mountedDrives.mapValues(\.url))
+                                      driveRoots: mountedDrives.mapValues(\.url), selected: $selected)
                 } else if store.volumes.isEmpty {
                     VStack(spacing: 0) {
                         ContentUnavailableView(
@@ -29,14 +31,21 @@ struct ContentView: View {
                         StatusBar(store: store)
                     }
                 } else if viewMode == .list {
-                    OutlineListView(store: store, actions: actions)
+                    OutlineListView(store: store, actions: actions, selected: $selected)
                 } else {
-                    ColumnBrowserView(store: store, actions: actions)
+                    ColumnBrowserView(store: store, actions: actions, selected: $selected)
                 }
             }
             .navigationTitle("Disk Catalog")
             .searchable(text: $searchText, placement: .toolbar, prompt: "Search all drives")
+            .inspector(isPresented: $showInspector) {
+                InspectorView(store: store, node: selected, actions: actions)
+                    .inspectorColumnWidth(min: 260, ideal: 300, max: 420)
+            }
         }
+        .onChange(of: viewMode) { selected = nil }
+        .onChange(of: searchText.isEmpty) { selected = nil }
+        .onChange(of: store.revision) { selected = nil }
         .toolbar {
             Menu("Catalog Drive…", systemImage: "plus") {
                 if mounted.volumes.isEmpty {
@@ -54,6 +63,9 @@ struct ContentView: View {
             }
             .pickerStyle(.segmented)
             .help("Show as list or columns")
+
+            Button("Inspector", systemImage: "sidebar.right") { showInspector.toggle() }
+                .help("Show or hide the Inspector")
         }
         .sheet(isPresented: Binding(
             get: { scan.volume != nil },

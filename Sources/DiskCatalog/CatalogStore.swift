@@ -11,6 +11,7 @@ struct CatalogVolume: Identifiable, Hashable {
     let scannedAt: Date?
     let itemCount: Int64
     let filesSize: Int64  // total size of the cataloged files
+    var note: String?  // the user's comments about this drive
 
     var free: Int64 { capacity - used }
 }
@@ -22,6 +23,7 @@ struct CatalogItem: Identifiable, Hashable {
     let isDir: Bool
     let size: Int64?
     let modifiedAt: Date?
+    let createdAt: Date?
 }
 
 struct SearchResult: Identifiable, Hashable {
@@ -31,6 +33,7 @@ struct SearchResult: Identifiable, Hashable {
     let isDir: Bool
     let size: Int64?
     let modifiedAt: Date?
+    let createdAt: Date?
     let volumeName: String
     let volumeUUID: String
 
@@ -43,6 +46,9 @@ struct SearchResult: Identifiable, Hashable {
 @Observable
 final class CatalogStore {
     private(set) var volumes: [CatalogVolume] = []
+    /// Bumped whenever the catalog is reloaded (scan, delete), so views can drop
+    /// what they loaded. Editing a comment does not bump it.
+    private(set) var revision = 0
     private(set) var errorMessage: String?
     private let db: Database?
 
@@ -62,7 +68,8 @@ final class CatalogStore {
             let stmt = try db.prepare("""
                 SELECT v.id, v.uuid, v.name, v.capacity, v.used, v.format, v.scanned_at, v.item_count,
                     (SELECT ifnull(sum(size), 0) FROM items
-                     WHERE volume_id = v.id AND parent_id IS NULL)
+                     WHERE volume_id = v.id AND parent_id IS NULL),
+                    v.note
                 FROM volumes v ORDER BY v.name COLLATE NOCASE
                 """)
             var result: [CatalogVolume] = []
@@ -71,9 +78,10 @@ final class CatalogStore {
                     id: stmt.int64(0), uuid: stmt.text(1), name: stmt.text(2),
                     capacity: stmt.int64(3), used: stmt.int64(4), format: stmt.text(5),
                     scannedAt: stmt.optionalInt64(6).map(date), itemCount: stmt.int64(7),
-                    filesSize: stmt.int64(8)))
+                    filesSize: stmt.int64(8), note: stmt.optionalText(9)))
             }
             volumes = result
+            revision += 1
         } catch {
             errorMessage = String(describing: error)
         }
@@ -95,12 +103,29 @@ final class CatalogStore {
         reload()
     }
 
+    /// Saves the comments for a drive. Kept across re-scans.
+    func setNote(_ note: String, volumeID: Int64) {
+        guard let db else { return }
+        let value = note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : note
+        do {
+            let stmt = try db.prepare("UPDATE volumes SET note = ? WHERE id = ?")
+            stmt.bind(1, value)
+            stmt.bind(2, volumeID)
+            try stmt.step()
+            if let index = volumes.firstIndex(where: { $0.id == volumeID }) {
+                volumes[index].note = value
+            }
+        } catch {
+            errorMessage = String(describing: error)
+        }
+    }
+
     /// Contents of one folder (`parent` nil = drive root), folders first, then by name.
     func children(volume: Int64, parent: Int64?) -> [CatalogItem] {
         guard let db else { return [] }
         do {
             let stmt = try db.prepare("""
-                SELECT id, name, path, is_dir, size, modified_at FROM items
+                SELECT id, name, path, is_dir, size, modified_at, created_at FROM items
                 WHERE volume_id = ? AND parent_id IS ?
                 ORDER BY is_dir DESC, name COLLATE NOCASE
                 """)
@@ -111,7 +136,8 @@ final class CatalogStore {
                 result.append(CatalogItem(
                     id: stmt.int64(0), name: stmt.text(1), path: stmt.text(2),
                     isDir: stmt.int64(3) != 0, size: stmt.optionalInt64(4),
-                    modifiedAt: stmt.optionalInt64(5).map(date)))
+                    modifiedAt: stmt.optionalInt64(5).map(date),
+                    createdAt: stmt.optionalInt64(6).map(date)))
             }
             return result
         } catch {
@@ -153,7 +179,7 @@ final class CatalogStore {
 
         do {
             let stmt = try db.prepare("""
-                SELECT i.id, i.name, i.path, i.is_dir, i.size, i.modified_at, v.name, v.uuid
+                SELECT i.id, i.name, i.path, i.is_dir, i.size, i.modified_at, v.name, v.uuid, i.created_at
                 FROM items i JOIN volumes v ON v.id = i.volume_id
                 WHERE \(conditions.joined(separator: " AND "))
                 ORDER BY i.name COLLATE NOCASE
@@ -167,8 +193,9 @@ final class CatalogStore {
                 result.append(SearchResult(
                     id: stmt.int64(0), name: stmt.text(1), path: stmt.text(2),
                     isDir: stmt.int64(3) != 0, size: stmt.optionalInt64(4),
-                    modifiedAt: stmt.optionalInt64(5).map(date), volumeName: stmt.text(6),
-                    volumeUUID: stmt.text(7)))
+                    modifiedAt: stmt.optionalInt64(5).map(date),
+                    createdAt: stmt.optionalInt64(8).map(date),
+                    volumeName: stmt.text(6), volumeUUID: stmt.text(7)))
             }
             return result
         } catch {

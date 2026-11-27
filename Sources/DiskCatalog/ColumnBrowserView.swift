@@ -4,6 +4,7 @@ import SwiftUI
 struct ColumnBrowserView: View {
     let store: CatalogStore
     let actions: DriveActions
+    @Binding var selected: CatalogNode?
 
     @ViewState private var trail: [CatalogNode] = []  // the selected node in each column
     @ViewState private var childCache: [CatalogNode.ID: [CatalogNode]] = [:]
@@ -31,12 +32,13 @@ struct ColumnBrowserView: View {
                     }
                 }
                 .onChange(of: trail) {
+                    selected = trail.last
                     withAnimation { proxy.scrollTo(columns.count - 1, anchor: .trailing) }
                 }
             }
             StatusBar(store: store, visibleCount: columns.last?.count ?? 0)
         }
-        .onChange(of: store.volumes) {
+        .onChange(of: store.revision) {
             trail = []
             childCache = [:]
         }

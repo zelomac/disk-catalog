@@ -5,6 +5,7 @@ import SwiftUI
 struct OutlineListView: View {
     let store: CatalogStore
     let actions: DriveActions
+    @Binding var selected: CatalogNode?
 
     @ViewState private var expanded = Set<CatalogNode.ID>()
     @ViewState private var childCache: [CatalogNode.ID: [CatalogNode]] = [:]
@@ -65,10 +66,14 @@ struct OutlineListView: View {
             }
             StatusBar(store: store, visibleCount: rows.count)
         }
-        .onChange(of: store.volumes) {
+        .onChange(of: selection) {
+            selected = rows.first { selection.contains($0.id) }?.node
+        }
+        .onChange(of: store.revision) {
             // A drive was scanned or deleted: forget what was loaded.
             childCache = [:]
             expanded = []
+            selection = []
         }
     }
 

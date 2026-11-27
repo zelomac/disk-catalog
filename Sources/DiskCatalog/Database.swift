@@ -179,6 +179,10 @@ final class Statement {
         sqlite3_column_type(stmt, column) == SQLITE_NULL ? nil : int64(column)
     }
 
+    func optionalText(_ column: Int32) -> String? {
+        sqlite3_column_type(stmt, column) == SQLITE_NULL ? nil : text(column)
+    }
+
     func text(_ column: Int32) -> String {
         sqlite3_column_text(stmt, column).map { String(cString: $0) } ?? ""
     }

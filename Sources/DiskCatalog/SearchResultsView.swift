@@ -5,6 +5,7 @@ struct SearchResultsView: View {
     let store: CatalogStore
     let query: String
     let driveRoots: [String: URL]  // connected drives, keyed by volume UUID
+    @Binding var selected: CatalogNode?
 
     @ViewState private var extensionFilter = ""
     @ViewState private var results: [SearchResult] = []
@@ -70,12 +71,23 @@ struct SearchResultsView: View {
             }
             StatusBar(store: store, visibleCount: min(results.count, CatalogStore.searchLimit))
         }
+        .onChange(of: selection) {
+            selected = results.first { selection.contains($0.id) }.flatMap(node)
+        }
         .navigationTitle("Search")
         .task(id: SearchKey(query: query, extensions: extensions)) {
             // Wait for a pause in typing before querying.
             do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
             results = store.search(query, extensions: extensions)
         }
+    }
+
+    /// The search result as a catalog node, for the Inspector.
+    private func node(_ result: SearchResult) -> CatalogNode? {
+        guard let volume = store.volumes.first(where: { $0.uuid == result.volumeUUID }) else { return nil }
+        let item = CatalogItem(id: result.id, name: result.name, path: result.path, isDir: result.isDir,
+                               size: result.size, modifiedAt: result.modifiedAt, createdAt: result.createdAt)
+        return CatalogNode(volume: volume, item: item)
     }
 
     private func root(for ids: Set<SearchResult.ID>) -> URL? {
