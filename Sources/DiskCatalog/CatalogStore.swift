@@ -15,6 +15,7 @@ struct CatalogVolume: Identifiable, Hashable {
 struct CatalogItem: Identifiable, Hashable {
     let id: Int64
     let name: String
+    let path: String  // relative to the drive root
     let isDir: Bool
     let size: Int64?
     let modifiedAt: Date?
@@ -23,11 +24,15 @@ struct CatalogItem: Identifiable, Hashable {
 struct SearchResult: Identifiable, Hashable {
     let id: Int64
     let name: String
-    let folder: String  // parent folder, relative to the drive root
+    let path: String  // relative to the drive root
     let isDir: Bool
     let size: Int64?
     let modifiedAt: Date?
     let volumeName: String
+    let volumeUUID: String
+
+    /// Parent folder, relative to the drive root.
+    var folder: String { (path as NSString).deletingLastPathComponent }
 }
 
 /// Read access to the catalog for the UI (main thread).
@@ -68,12 +73,28 @@ final class CatalogStore {
         }
     }
 
+    /// Removes a drive's catalog (its items go with it). The drive itself is not touched.
+    func deleteVolume(_ id: Int64) {
+        guard let db else { return }
+        do {
+            try db.exec("BEGIN IMMEDIATE")
+            let stmt = try db.prepare("DELETE FROM volumes WHERE id = ?")
+            stmt.bind(1, id)
+            try stmt.step()
+            try db.exec("COMMIT")
+        } catch {
+            try? db.exec("ROLLBACK")
+            errorMessage = String(describing: error)
+        }
+        reload()
+    }
+
     /// Contents of one folder (`parent` nil = drive root), folders first, then by name.
     func children(volume: Int64, parent: Int64?) -> [CatalogItem] {
         guard let db else { return [] }
         do {
             let stmt = try db.prepare("""
-                SELECT id, name, is_dir, size, modified_at FROM items
+                SELECT id, name, path, is_dir, size, modified_at FROM items
                 WHERE volume_id = ? AND parent_id IS ?
                 ORDER BY is_dir DESC, name COLLATE NOCASE
                 """)
@@ -82,8 +103,9 @@ final class CatalogStore {
             var result: [CatalogItem] = []
             while try stmt.step() {
                 result.append(CatalogItem(
-                    id: stmt.int64(0), name: stmt.text(1), isDir: stmt.int64(2) != 0,
-                    size: stmt.optionalInt64(3), modifiedAt: stmt.optionalInt64(4).map(date)))
+                    id: stmt.int64(0), name: stmt.text(1), path: stmt.text(2),
+                    isDir: stmt.int64(3) != 0, size: stmt.optionalInt64(4),
+                    modifiedAt: stmt.optionalInt64(5).map(date)))
             }
             return result
         } catch {
@@ -125,7 +147,7 @@ final class CatalogStore {
 
         do {
             let stmt = try db.prepare("""
-                SELECT i.id, i.name, i.path, i.is_dir, i.size, i.modified_at, v.name
+                SELECT i.id, i.name, i.path, i.is_dir, i.size, i.modified_at, v.name, v.uuid
                 FROM items i JOIN volumes v ON v.id = i.volume_id
                 WHERE \(conditions.joined(separator: " AND "))
                 ORDER BY i.name COLLATE NOCASE
@@ -137,10 +159,10 @@ final class CatalogStore {
             var result: [SearchResult] = []
             while try stmt.step() {
                 result.append(SearchResult(
-                    id: stmt.int64(0), name: stmt.text(1),
-                    folder: (stmt.text(2) as NSString).deletingLastPathComponent,
+                    id: stmt.int64(0), name: stmt.text(1), path: stmt.text(2),
                     isDir: stmt.int64(3) != 0, size: stmt.optionalInt64(4),
-                    modifiedAt: stmt.optionalInt64(5).map(date), volumeName: stmt.text(6)))
+                    modifiedAt: stmt.optionalInt64(5).map(date), volumeName: stmt.text(6),
+                    volumeUUID: stmt.text(7)))
             }
             return result
         } catch {

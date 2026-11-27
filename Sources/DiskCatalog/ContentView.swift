@@ -6,14 +6,26 @@ struct ContentView: View {
     @ViewState private var store = CatalogStore()
     @ViewState private var selectedVolumeID: CatalogVolume.ID?
     @ViewState private var searchText = ""
+    @ViewState private var volumeToDelete: CatalogVolume?
 
     var body: some View {
         NavigationSplitView {
             List(selection: $selectedVolumeID) {
                 Section("Catalog") {
                     ForEach(store.volumes) { volume in
-                        VolumeRow(volume: volume, isOnline: onlineKeys.contains(volume.uuid))
+                        let drive = mountedDrives[volume.uuid]
+                        VolumeRow(volume: volume, isOnline: drive != nil)
                             .tag(volume.id)
+                            .contextMenu {
+                                Button("Re-scan") { if let drive { scan.start(drive) } }
+                                    .disabled(drive == nil)
+                                Button("Reveal in Finder") {
+                                    if let drive { Finder.reveal(root: drive.url, relativePath: "") }
+                                }
+                                .disabled(drive == nil)
+                                Divider()
+                                Button("Delete Catalog…") { volumeToDelete = volume }
+                            }
                     }
                 }
             }
@@ -29,9 +41,10 @@ struct ContentView: View {
             .navigationSplitViewColumnWidth(min: 220, ideal: 260)
         } detail: {
             if !searchText.trimmingCharacters(in: .whitespaces).isEmpty {
-                SearchResultsView(store: store, query: searchText)
+                SearchResultsView(store: store, query: searchText,
+                                  driveRoots: mountedDrives.mapValues(\.url))
             } else if let volume = store.volumes.first(where: { $0.id == selectedVolumeID }) {
-                BrowserView(store: store, volume: volume)
+                BrowserView(store: store, volume: volume, driveRoot: mountedDrives[volume.uuid]?.url)
                     .id(volume.id)
             } else {
                 ContentUnavailableView("Select a Drive", systemImage: "sidebar.left")
@@ -58,9 +71,22 @@ struct ContentView: View {
         .onChange(of: scan.isScanning) { _, scanning in
             if !scanning { store.reload() }
         }
+        .confirmationDialog(
+            "Delete the catalog of “\(volumeToDelete?.name ?? "")”?",
+            isPresented: Binding(get: { volumeToDelete != nil }, set: { if !$0 { volumeToDelete = nil } }),
+            presenting: volumeToDelete
+        ) { volume in
+            Button("Delete Catalog", role: .destructive) {
+                if selectedVolumeID == volume.id { selectedVolumeID = nil }
+                store.deleteVolume(volume.id)
+            }
+        } message: { _ in
+            Text("Only the catalog is removed. Nothing on the drive is touched, and you can catalog it again later.")
+        }
     }
 
-    private var onlineKeys: Set<String> {
-        Set(mounted.volumes.map(\.catalogKey))
+    /// Connected drives, keyed like their catalog (volume UUID).
+    private var mountedDrives: [String: MountedVolume] {
+        Dictionary(mounted.volumes.map { ($0.catalogKey, $0) }, uniquingKeysWith: { first, _ in first })
     }
 }

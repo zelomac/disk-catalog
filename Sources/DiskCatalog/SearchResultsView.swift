@@ -4,9 +4,11 @@ import SwiftUI
 struct SearchResultsView: View {
     let store: CatalogStore
     let query: String
+    let driveRoots: [String: URL]  // connected drives, keyed by volume UUID
 
     @ViewState private var extensionFilter = ""
     @ViewState private var results: [SearchResult] = []
+    @ViewState private var selection = Set<SearchResult.ID>()
 
     private struct SearchKey: Hashable {
         let query: String
@@ -35,7 +37,7 @@ struct SearchResultsView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             Divider()
-            Table(results.prefix(CatalogStore.searchLimit)) {
+            Table(results.prefix(CatalogStore.searchLimit), selection: $selection) {
                 TableColumn("Name") { item in
                     Label(item.name, systemImage: item.isDir ? "folder" : "doc")
                 }
@@ -60,6 +62,12 @@ struct SearchResultsView: View {
                 }
                 .width(150)
             }
+            .contextMenu(forSelectionType: SearchResult.ID.self) { ids in
+                Button("Reveal in Finder") { reveal(ids) }
+                    .disabled(root(for: ids) == nil)
+            } primaryAction: { ids in
+                reveal(ids)  // double-click, if the drive is connected
+            }
         }
         .navigationTitle("Search")
         .task(id: SearchKey(query: query, extensions: extensions)) {
@@ -67,6 +75,16 @@ struct SearchResultsView: View {
             do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
             results = store.search(query, extensions: extensions)
         }
+    }
+
+    private func root(for ids: Set<SearchResult.ID>) -> URL? {
+        results.first { ids.contains($0.id) }.flatMap { driveRoots[$0.volumeUUID] }
+    }
+
+    private func reveal(_ ids: Set<SearchResult.ID>) {
+        guard let item = results.first(where: { ids.contains($0.id) }),
+              let root = driveRoots[item.volumeUUID] else { return }
+        Finder.reveal(root: root, relativePath: item.path)
     }
 
     private var summary: String {

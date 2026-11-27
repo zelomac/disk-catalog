@@ -4,6 +4,7 @@ import SwiftUI
 struct BrowserView: View {
     let store: CatalogStore
     let volume: CatalogVolume
+    let driveRoot: URL?  // nil while the drive is not connected
 
     @ViewState private var path: [CatalogItem] = []  // folders opened, from the root down
     @ViewState private var items: [CatalogItem] = []
@@ -28,12 +29,13 @@ struct BrowserView: View {
                 }
                 .width(170)
             }
-            .contextMenu(forSelectionType: CatalogItem.ID.self) { _ in
+            .contextMenu(forSelectionType: CatalogItem.ID.self) { ids in
+                Button("Reveal in Finder") { reveal(ids) }
+                    .disabled(driveRoot == nil || ids.isEmpty)
             } primaryAction: { ids in
-                // Double-click (or Return) opens a folder.
-                if let id = ids.first, let item = items.first(where: { $0.id == id }), item.isDir {
-                    path.append(item)
-                }
+                // Double-click (or Return) opens a folder, or reveals a file if the drive is connected.
+                guard let id = ids.first, let item = items.first(where: { $0.id == id }) else { return }
+                if item.isDir { path.append(item) } else { reveal(ids) }
             }
         }
         .navigationTitle(volume.name)
@@ -42,6 +44,11 @@ struct BrowserView: View {
             selection = []
             items = store.children(volume: volume.id, parent: path.last?.id)
         }
+    }
+
+    private func reveal(_ ids: Set<CatalogItem.ID>) {
+        guard let driveRoot, let item = items.first(where: { ids.contains($0.id) }) else { return }
+        Finder.reveal(root: driveRoot, relativePath: item.path)
     }
 
     private var breadcrumb: some View {
