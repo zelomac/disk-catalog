@@ -12,6 +12,7 @@ struct CatalogVolume: Identifiable, Hashable {
     let itemCount: Int64
     let filesSize: Int64  // total size of the cataloged files
     var note: String?  // the user's comments about this drive
+    var kind: String?  // "USB HD", "SD card"… nil if unknown
 
     var free: Int64 { capacity - used }
 }
@@ -69,7 +70,7 @@ final class CatalogStore {
                 SELECT v.id, v.uuid, v.name, v.capacity, v.used, v.format, v.scanned_at, v.item_count,
                     (SELECT ifnull(sum(size), 0) FROM items
                      WHERE volume_id = v.id AND parent_id IS NULL),
-                    v.note
+                    v.note, v.kind
                 FROM volumes v ORDER BY v.name COLLATE NOCASE
                 """)
             var result: [CatalogVolume] = []
@@ -78,7 +79,7 @@ final class CatalogStore {
                     id: stmt.int64(0), uuid: stmt.text(1), name: stmt.text(2),
                     capacity: stmt.int64(3), used: stmt.int64(4), format: stmt.text(5),
                     scannedAt: stmt.optionalInt64(6).map(date), itemCount: stmt.int64(7),
-                    filesSize: stmt.int64(8), note: stmt.optionalText(9)))
+                    filesSize: stmt.int64(8), note: stmt.optionalText(9), kind: stmt.optionalText(10)))
             }
             volumes = result
             revision += 1
@@ -114,6 +115,22 @@ final class CatalogStore {
             try stmt.step()
             if let index = volumes.firstIndex(where: { $0.id == volumeID }) {
                 volumes[index].note = value
+            }
+        } catch {
+            errorMessage = String(describing: error)
+        }
+    }
+
+    /// Changes the kind of a drive. Kept across re-scans.
+    func setKind(_ kind: String, volumeID: Int64) {
+        guard let db else { return }
+        do {
+            let stmt = try db.prepare("UPDATE volumes SET kind = ? WHERE id = ?")
+            stmt.bind(1, kind)
+            stmt.bind(2, volumeID)
+            try stmt.step()
+            if let index = volumes.firstIndex(where: { $0.id == volumeID }) {
+                volumes[index].kind = kind
             }
         } catch {
             errorMessage = String(describing: error)

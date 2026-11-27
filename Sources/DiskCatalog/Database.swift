@@ -109,6 +109,20 @@ final class Database {
                 throw error
             }
         }
+
+        // Version 3: the kind of drive (USB HD, SD card…), editable by the user.
+        if try userVersion() < 3 {
+            try exec("BEGIN IMMEDIATE")
+            do {
+                if try userVersion() < 3 {
+                    try exec("ALTER TABLE volumes ADD COLUMN kind TEXT; PRAGMA user_version = 3;")
+                }
+                try exec("COMMIT")
+            } catch {
+                try? exec("ROLLBACK")
+                throw error
+            }
+        }
     }
 
     /// Sets each folder's size to the total of the files inside it, at any depth.

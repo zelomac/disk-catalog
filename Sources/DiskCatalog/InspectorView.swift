@@ -24,6 +24,14 @@ struct InspectorView: View {
                     }
                     Section("General") {
                         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8, verticalSpacing: 4) {
+                            if node.isDrive {
+                                GridRow {
+                                    Text("Kind:")
+                                        .foregroundStyle(.secondary)
+                                        .gridColumnAlignment(.trailing)
+                                    KindPicker(store: store, volume: volume)
+                                }
+                            }
                             ForEach(details(node, volume: volume), id: \.label) { detail in
                                 GridRow {
                                     Text(detail.label)
@@ -60,7 +68,6 @@ struct InspectorView: View {
         let status = actions.isOnline(volume) ? "Connected" : "Not connected"
         if node.isDrive {
             return [
-                Detail(label: "Kind:", value: "Disk"),
                 Detail(label: "Format:", value: volume.format),
                 Detail(label: "Capacity:", value: Format.bytes(volume.capacity)),
                 Detail(label: "Available:", value: Format.bytes(volume.free)),
@@ -86,6 +93,25 @@ struct InspectorView: View {
     /// "632,589,385,728 bytes (632.59 GB)"
     private func exactBytes(_ value: Int64) -> String {
         "\(value.formatted()) bytes (\(Format.bytes(value)))"
+    }
+}
+
+/// Lets the user say what kind of drive this is.
+private struct KindPicker: View {
+    let store: CatalogStore
+    let volume: CatalogVolume
+
+    var body: some View {
+        let current = volume.kind ?? DriveKind.unknown
+        let choices = DriveKind.all.contains(current) ? DriveKind.all : [current] + DriveKind.all
+        Picker("Kind", selection: Binding(
+            get: { current },
+            set: { store.setKind($0, volumeID: volume.id) }
+        )) {
+            ForEach(choices, id: \.self) { Text($0).tag($0) }
+        }
+        .labelsHidden()
+        .fixedSize()
     }
 }
 

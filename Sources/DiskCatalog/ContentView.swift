@@ -46,6 +46,14 @@ struct ContentView: View {
         .onChange(of: viewMode) { selected = nil }
         .onChange(of: searchText.isEmpty) { selected = nil }
         .onChange(of: store.revision) { selected = nil }
+        .task(id: mounted.volumes.map(\.catalogKey)) {
+            // Fill in the kind of connected drives cataloged before kinds existed.
+            for volume in store.volumes where volume.kind == nil {
+                if let drive = mountedDrives[volume.uuid], let kind = DriveKind.guess(for: drive.url) {
+                    store.setKind(kind, volumeID: volume.id)
+                }
+            }
+        }
         .toolbar {
             Menu("Catalog Drive…", systemImage: "plus") {
                 if mounted.volumes.isEmpty {

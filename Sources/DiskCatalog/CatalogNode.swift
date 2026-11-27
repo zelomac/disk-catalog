@@ -21,7 +21,7 @@ struct CatalogNode: Identifiable, Hashable {
     var modifiedAt: Date? { item?.modifiedAt }
 
     @MainActor var kind: String {
-        guard let item else { return volume.format }
+        guard let item else { return volume.kind ?? DriveKind.unknown }
         if item.isDir { return "Folder" }
         return KindNames.name(forExtension: (item.name as NSString).pathExtension)
     }

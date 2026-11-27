@@ -45,9 +45,10 @@ enum Scanner {
                              progress: @Sendable (ScanProgress) -> Void) throws -> ScanResult {
         let uuid = volume.catalogKey
         let upsert = try db.prepare("""
-            INSERT INTO volumes (uuid, name, capacity, used, format) VALUES (?, ?, ?, ?, ?)
+            INSERT INTO volumes (uuid, name, capacity, used, format, kind) VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT(uuid) DO UPDATE SET name = excluded.name, capacity = excluded.capacity,
-                used = excluded.used, format = excluded.format
+                used = excluded.used, format = excluded.format,
+                kind = coalesce(volumes.kind, excluded.kind)  -- keep the user's choice
             RETURNING id, item_count
             """)
         upsert.bind(1, uuid)
@@ -55,6 +56,7 @@ enum Scanner {
         upsert.bind(3, volume.capacity)
         upsert.bind(4, volume.capacity - volume.available)
         upsert.bind(5, volume.format)
+        upsert.bind(6, DriveKind.guess(for: volume.url))
         guard try upsert.step() else { throw DatabaseError(description: "Volume upsert returned no id") }
         let volumeID = upsert.int64(0)
         let previousItemCount = upsert.optionalInt64(1) ?? 0  // 0 on a first scan
