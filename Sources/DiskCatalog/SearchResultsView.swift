@@ -1,0 +1,78 @@
+import SwiftUI
+
+/// Search results across all cataloged drives, with an optional extension filter.
+struct SearchResultsView: View {
+    let store: CatalogStore
+    let query: String
+
+    @ViewState private var extensionFilter = ""
+    @ViewState private var results: [SearchResult] = []
+
+    private struct SearchKey: Hashable {
+        let query: String
+        let extensions: [String]
+    }
+
+    /// "jpg, .CR2 png" -> ["jpg", "cr2", "png"]
+    private var extensions: [String] {
+        extensionFilter
+            .split(whereSeparator: { $0 == "," || $0.isWhitespace })
+            .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased() }
+            .filter { !$0.isEmpty }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                TextField("Extensions (e.g. jpg cr2)", text: $extensionFilter)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 240)
+                Spacer()
+                Text(summary)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            Divider()
+            Table(results.prefix(CatalogStore.searchLimit)) {
+                TableColumn("Name") { item in
+                    Label(item.name, systemImage: item.isDir ? "folder" : "doc")
+                }
+                TableColumn("Drive") { item in
+                    Text(item.volumeName).foregroundStyle(.secondary)
+                }
+                .width(min: 80, ideal: 110)
+                TableColumn("Folder") { item in
+                    Text(item.folder)
+                        .foregroundStyle(.secondary)
+                        .truncationMode(.middle)
+                        .help(item.folder)
+                }
+                TableColumn("Size") { item in
+                    Text(item.size.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "--")
+                        .foregroundStyle(.secondary)
+                }
+                .width(80)
+                TableColumn("Modified") { item in
+                    Text(item.modifiedAt?.formatted(date: .abbreviated, time: .shortened) ?? "")
+                        .foregroundStyle(.secondary)
+                }
+                .width(150)
+            }
+        }
+        .navigationTitle("Search")
+        .task(id: SearchKey(query: query, extensions: extensions)) {
+            // Wait for a pause in typing before querying.
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            results = store.search(query, extensions: extensions)
+        }
+    }
+
+    private var summary: String {
+        if results.count > CatalogStore.searchLimit {
+            return "Showing first \(CatalogStore.searchLimit.formatted()) results"
+        }
+        return results.count == 1 ? "1 result" : "\(results.count.formatted()) results"
+    }
+}

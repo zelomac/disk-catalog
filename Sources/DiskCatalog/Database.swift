@@ -72,6 +72,30 @@ final class Database {
             );
             CREATE INDEX IF NOT EXISTS items_volume_parent ON items(volume_id, parent_id);
             """)
+
+        // Version 1: full-text index on item names. The trigram tokenizer matches any
+        // part of a name ("p_93" finds "BCP_9331.CR2"), case-insensitively.
+        if try userVersion() < 1 {
+            try exec("""
+                BEGIN;
+                CREATE VIRTUAL TABLE IF NOT EXISTS items_fts USING fts5(
+                    name, content='items', content_rowid='id', tokenize='trigram');
+                CREATE TRIGGER IF NOT EXISTS items_ai AFTER INSERT ON items BEGIN
+                    INSERT INTO items_fts(rowid, name) VALUES (new.id, new.name);
+                END;
+                CREATE TRIGGER IF NOT EXISTS items_ad AFTER DELETE ON items BEGIN
+                    INSERT INTO items_fts(items_fts, rowid, name) VALUES ('delete', old.id, old.name);
+                END;
+                INSERT INTO items_fts(items_fts) VALUES ('rebuild');
+                PRAGMA user_version = 1;
+                COMMIT;
+                """)
+        }
+    }
+
+    private func userVersion() throws -> Int64 {
+        let stmt = try prepare("PRAGMA user_version")
+        return try stmt.step() ? stmt.int64(0) : 0
     }
 }
 

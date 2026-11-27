@@ -5,6 +5,7 @@ struct ContentView: View {
     @ViewState private var scan = ScanController()
     @ViewState private var store = CatalogStore()
     @ViewState private var selectedVolumeID: CatalogVolume.ID?
+    @ViewState private var searchText = ""
 
     var body: some View {
         NavigationSplitView {
@@ -27,13 +28,16 @@ struct ContentView: View {
             }
             .navigationSplitViewColumnWidth(min: 220, ideal: 260)
         } detail: {
-            if let volume = store.volumes.first(where: { $0.id == selectedVolumeID }) {
+            if !searchText.trimmingCharacters(in: .whitespaces).isEmpty {
+                SearchResultsView(store: store, query: searchText)
+            } else if let volume = store.volumes.first(where: { $0.id == selectedVolumeID }) {
                 BrowserView(store: store, volume: volume)
                     .id(volume.id)
             } else {
                 ContentUnavailableView("Select a Drive", systemImage: "sidebar.left")
             }
         }
+        .searchable(text: $searchText, placement: .toolbar, prompt: "Search all drives")
         .toolbar {
             Menu("Catalog Drive…", systemImage: "plus") {
                 if mounted.volumes.isEmpty {

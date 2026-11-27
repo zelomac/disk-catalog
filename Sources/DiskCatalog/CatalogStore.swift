@@ -20,6 +20,16 @@ struct CatalogItem: Identifiable, Hashable {
     let modifiedAt: Date?
 }
 
+struct SearchResult: Identifiable, Hashable {
+    let id: Int64
+    let name: String
+    let folder: String  // parent folder, relative to the drive root
+    let isDir: Bool
+    let size: Int64?
+    let modifiedAt: Date?
+    let volumeName: String
+}
+
 /// Read access to the catalog for the UI (main thread).
 @MainActor
 @Observable
@@ -74,6 +84,63 @@ final class CatalogStore {
                 result.append(CatalogItem(
                     id: stmt.int64(0), name: stmt.text(1), isDir: stmt.int64(2) != 0,
                     size: stmt.optionalInt64(3), modifiedAt: stmt.optionalInt64(4).map(date)))
+            }
+            return result
+        } catch {
+            errorMessage = String(describing: error)
+            return []
+        }
+    }
+
+    static let searchLimit = 1000
+
+    /// Finds items on all drives whose name contains every word of `text`,
+    /// optionally limited to some extensions. Returns at most `searchLimit` + 1
+    /// rows, so the caller can tell the list was cut.
+    func search(_ text: String, extensions: [String]) -> [SearchResult] {
+        guard let db else { return [] }
+        let words = text.split(whereSeparator: \.isWhitespace).map(String.init)
+        var conditions: [String] = []
+        var values: [String] = []
+
+        // The trigram index needs at least 3 characters; shorter words use LIKE.
+        let indexed = words.filter { $0.count >= 3 }
+        if !indexed.isEmpty {
+            conditions.append("i.id IN (SELECT rowid FROM items_fts WHERE items_fts MATCH ?)")
+            values.append(indexed.map { "\"\($0.replacingOccurrences(of: "\"", with: "\"\""))\"" }
+                .joined(separator: " "))
+        }
+        for word in words where word.count < 3 {
+            conditions.append("i.name LIKE ? ESCAPE '\\'")
+            let escaped = word.replacingOccurrences(of: "\\", with: "\\\\")
+                .replacingOccurrences(of: "%", with: "\\%")
+                .replacingOccurrences(of: "_", with: "\\_")
+            values.append("%\(escaped)%")
+        }
+        if !extensions.isEmpty {
+            conditions.append("i.ext IN (\(Array(repeating: "?", count: extensions.count).joined(separator: ", ")))")
+            values += extensions
+        }
+        guard !conditions.isEmpty else { return [] }
+
+        do {
+            let stmt = try db.prepare("""
+                SELECT i.id, i.name, i.path, i.is_dir, i.size, i.modified_at, v.name
+                FROM items i JOIN volumes v ON v.id = i.volume_id
+                WHERE \(conditions.joined(separator: " AND "))
+                ORDER BY i.name COLLATE NOCASE
+                LIMIT \(Self.searchLimit + 1)
+                """)
+            for (index, value) in values.enumerated() {
+                stmt.bind(Int32(index + 1), value)
+            }
+            var result: [SearchResult] = []
+            while try stmt.step() {
+                result.append(SearchResult(
+                    id: stmt.int64(0), name: stmt.text(1),
+                    folder: (stmt.text(2) as NSString).deletingLastPathComponent,
+                    isDir: stmt.int64(3) != 0, size: stmt.optionalInt64(4),
+                    modifiedAt: stmt.optionalInt64(5).map(date), volumeName: stmt.text(6)))
             }
             return result
         } catch {
