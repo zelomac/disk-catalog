@@ -23,6 +23,11 @@ struct ScanSheet: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                if let ejectOutcome = scan.ejectOutcome {
+                    Text(ejectOutcome)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             case .cancelled:
                 Text("Cancelled. The previous catalog of this drive was kept.")
             case .failed(let message):

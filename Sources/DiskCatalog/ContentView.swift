@@ -13,6 +13,10 @@ struct ContentView: View {
     @ViewState private var selected: CatalogNode?
     @AppStorage("viewMode") private var viewMode = ViewMode.list
     @AppStorage("showInspector") private var showInspector = true
+    /// Drives whose re-scan offer was closed for now (until the app quits).
+    @ViewState private var dismissedOffers = Set<String>()
+    /// Drives the user never wants a re-scan offer for: volume UUIDs, one per line.
+    @AppStorage("neverOfferRescan") private var neverOfferRescan = ""
 
     var body: some View {
         NavigationStack {
@@ -30,10 +34,27 @@ struct ContentView: View {
                         .frame(maxHeight: .infinity)
                         StatusBar(store: store)
                     }
-                } else if viewMode == .list {
-                    OutlineListView(store: store, actions: actions, selected: $selected)
                 } else {
-                    ColumnBrowserView(store: store, actions: actions, selected: $selected)
+                    VStack(spacing: 0) {
+                        if !rescanOffers.isEmpty {
+                            RescanOffers(
+                                volumes: rescanOffers,
+                                rescan: { volume, eject in
+                                    dismissedOffers.insert(volume.uuid)
+                                    if let drive = mountedDrives[volume.uuid] {
+                                        scan.start(drive, ejectWhenDone: eject)
+                                    }
+                                },
+                                dismiss: { dismissedOffers.insert($0.uuid) },
+                                neverAgain: { neverOfferRescan += $0.uuid + "\n" }
+                            )
+                        }
+                        if viewMode == .list {
+                            OutlineListView(store: store, actions: actions, selected: $selected)
+                        } else {
+                            ColumnBrowserView(store: store, actions: actions, selected: $selected)
+                        }
+                    }
                 }
             }
             .navigationTitle("Disk Catalog")
@@ -108,6 +129,16 @@ struct ContentView: View {
             rescan: { volume in if let drive = drives[volume.uuid] { scan.start(drive) } },
             delete: { volume in volumeToDelete = volume }
         )
+    }
+
+    /// Cataloged drives that are connected, minus those the user closed or turned off.
+    private var rescanOffers: [CatalogVolume] {
+        let never = Set(neverOfferRescan.split(separator: "\n").map(String.init))
+        return store.volumes.filter { volume in
+            mountedDrives[volume.uuid] != nil
+                && !dismissedOffers.contains(volume.uuid)
+                && !never.contains(volume.uuid)
+        }
     }
 
     /// Connected drives, keyed like their catalog (volume UUID).
