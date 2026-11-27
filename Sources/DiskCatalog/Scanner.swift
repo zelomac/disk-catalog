@@ -42,8 +42,7 @@ enum Scanner {
 
     private static func scan(_ volume: MountedVolume, into db: Database,
                              progress: @Sendable (ScanProgress) -> Void) throws -> ScanResult {
-        // Volumes without a UUID fall back to their name.
-        let uuid = volume.uuid ?? "name:\(volume.name)"
+        let uuid = volume.catalogKey
         let upsert = try db.prepare("""
             INSERT INTO volumes (uuid, name, capacity, used, format) VALUES (?, ?, ?, ?, ?)
             ON CONFLICT(uuid) DO UPDATE SET name = excluded.name, capacity = excluded.capacity,

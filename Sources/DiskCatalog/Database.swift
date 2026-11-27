@@ -22,6 +22,7 @@ final class Database {
         guard sqlite3_open(url.path, &db) == SQLITE_OK else {
             throw DatabaseError(description: "Cannot open catalog at \(url.path)")
         }
+        sqlite3_busy_timeout(db, 5000)  // the UI and a running scan use separate connections
         try exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;")
         try createSchema()
     }
@@ -104,6 +105,14 @@ final class Statement {
     }
 
     func int64(_ column: Int32) -> Int64 { sqlite3_column_int64(stmt, column) }
+
+    func optionalInt64(_ column: Int32) -> Int64? {
+        sqlite3_column_type(stmt, column) == SQLITE_NULL ? nil : int64(column)
+    }
+
+    func text(_ column: Int32) -> String {
+        sqlite3_column_text(stmt, column).map { String(cString: $0) } ?? ""
+    }
 
     func reset() {
         sqlite3_reset(stmt)

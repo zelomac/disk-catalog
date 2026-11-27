@@ -10,6 +10,9 @@ struct MountedVolume: Identifiable, Hashable {
     let capacity: Int64
     let available: Int64
     let format: String
+
+    /// Key that links this drive to its catalog. Volumes without a UUID fall back to their name.
+    var catalogKey: String { uuid ?? "name:\(name)" }
 }
 
 /// Lists mounted external volumes and refreshes when drives are mounted or unmounted.

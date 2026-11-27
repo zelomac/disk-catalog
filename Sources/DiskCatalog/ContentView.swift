@@ -3,36 +3,47 @@ import SwiftUI
 struct ContentView: View {
     @ViewState private var mounted = MountedVolumes()
     @ViewState private var scan = ScanController()
+    @ViewState private var store = CatalogStore()
+    @ViewState private var selectedVolumeID: CatalogVolume.ID?
 
     var body: some View {
-        Group {
-            if mounted.volumes.isEmpty {
-                ContentUnavailableView(
-                    "No External Drives",
-                    systemImage: "externaldrive",
-                    description: Text("Connect a drive to see it here.")
-                )
-            } else {
-                List(mounted.volumes) { volume in
-                    HStack {
-                        Image(systemName: "externaldrive.fill")
-                            .foregroundStyle(.secondary)
-                        VStack(alignment: .leading) {
-                            Text(volume.name).font(.headline)
-                            Text("\(volume.format) · \(size(volume.capacity - volume.available)) used of \(size(volume.capacity))")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Button("Catalog") { scan.start(volume) }
+        NavigationSplitView {
+            List(selection: $selectedVolumeID) {
+                Section("Catalog") {
+                    ForEach(store.volumes) { volume in
+                        VolumeRow(volume: volume, isOnline: onlineKeys.contains(volume.uuid))
+                            .tag(volume.id)
                     }
-                    .padding(.vertical, 2)
                 }
             }
+            .overlay {
+                if store.volumes.isEmpty {
+                    ContentUnavailableView(
+                        "No Cataloged Drives",
+                        systemImage: "externaldrive",
+                        description: Text("Use Catalog Drive to add one.")
+                    )
+                }
+            }
+            .navigationSplitViewColumnWidth(min: 220, ideal: 260)
+        } detail: {
+            if let volume = store.volumes.first(where: { $0.id == selectedVolumeID }) {
+                BrowserView(store: store, volume: volume)
+                    .id(volume.id)
+            } else {
+                ContentUnavailableView("Select a Drive", systemImage: "sidebar.left")
+            }
         }
-        .navigationTitle("Mounted Drives")
         .toolbar {
-            Button("Refresh", systemImage: "arrow.clockwise") { mounted.refresh() }
+            Menu("Catalog Drive…", systemImage: "plus") {
+                if mounted.volumes.isEmpty {
+                    Text("No external drives connected")
+                }
+                ForEach(mounted.volumes) { volume in
+                    Button(volume.name) { scan.start(volume) }
+                }
+            }
+            .help("Catalog a connected drive")
         }
         .sheet(isPresented: Binding(
             get: { scan.volume != nil },
@@ -40,9 +51,12 @@ struct ContentView: View {
         )) {
             ScanSheet(scan: scan)
         }
+        .onChange(of: scan.isScanning) { _, scanning in
+            if !scanning { store.reload() }
+        }
     }
 
-    private func size(_ bytes: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    private var onlineKeys: Set<String> {
+        Set(mounted.volumes.map(\.catalogKey))
     }
 }
