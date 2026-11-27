@@ -68,6 +68,7 @@ struct SearchResultsView: View {
             } primaryAction: { ids in
                 reveal(ids)  // double-click, if the drive is connected
             }
+            StatusBar(store: store, visibleCount: min(results.count, CatalogStore.searchLimit))
         }
         .navigationTitle("Search")
         .task(id: SearchKey(query: query, extensions: extensions)) {

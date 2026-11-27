@@ -47,7 +47,11 @@ struct ContentView: View {
                 BrowserView(store: store, volume: volume, driveRoot: mountedDrives[volume.uuid]?.url)
                     .id(volume.id)
             } else {
-                ContentUnavailableView("Select a Drive", systemImage: "sidebar.left")
+                VStack(spacing: 0) {
+                    ContentUnavailableView("Select a Drive", systemImage: "sidebar.left")
+                        .frame(maxHeight: .infinity)
+                    StatusBar(store: store)
+                }
             }
         }
         .searchable(text: $searchText, placement: .toolbar, prompt: "Search all drives")

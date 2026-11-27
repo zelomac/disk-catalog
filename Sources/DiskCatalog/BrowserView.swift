@@ -37,6 +37,7 @@ struct BrowserView: View {
                 guard let id = ids.first, let item = items.first(where: { $0.id == id }) else { return }
                 if item.isDir { path.append(item) } else { reveal(ids) }
             }
+            StatusBar(store: store, visibleCount: items.count)
         }
         .navigationTitle(volume.name)
         .navigationSubtitle("\(volume.itemCount.formatted()) items")

@@ -91,6 +91,51 @@ final class Database {
                 COMMIT;
                 """)
         }
+
+        // Version 2: folders store the total size of everything inside them.
+        if try userVersion() < 2 {
+            try exec("BEGIN IMMEDIATE")
+            do {
+                if try userVersion() < 2 {  // another connection may have just done it
+                    let volumes = try prepare("SELECT id FROM volumes")
+                    var ids: [Int64] = []
+                    while try volumes.step() { ids.append(volumes.int64(0)) }
+                    for id in ids { try updateFolderSizes(volumeID: id) }
+                    try exec("PRAGMA user_version = 2")
+                }
+                try exec("COMMIT")
+            } catch {
+                try? exec("ROLLBACK")
+                throw error
+            }
+        }
+    }
+
+    /// Sets each folder's size to the total of the files inside it, at any depth.
+    /// Relies on items being inserted parent-first (the scanner walks top-down),
+    /// so a child always has a larger id than its folder.
+    func updateFolderSizes(volumeID: Int64) throws {
+        let rows = try prepare("""
+            SELECT id, parent_id, is_dir, size FROM items WHERE volume_id = ? ORDER BY id DESC
+            """)
+        rows.bind(1, volumeID)
+        var totals: [Int64: Int64] = [:]  // folder id -> size of its contents
+        var folders: [Int64] = []
+        while try rows.step() {
+            let id = rows.int64(0)
+            let isDir = rows.int64(2) != 0
+            let size = isDir ? totals[id, default: 0] : (rows.optionalInt64(3) ?? 0)
+            if isDir { folders.append(id) }
+            if let parent = rows.optionalInt64(1) { totals[parent, default: 0] += size }
+        }
+
+        let update = try prepare("UPDATE items SET size = ? WHERE id = ?")
+        for id in folders {
+            update.bind(1, totals[id, default: 0])
+            update.bind(2, id)
+            try update.step()
+            update.reset()
+        }
     }
 
     private func userVersion() throws -> Int64 {

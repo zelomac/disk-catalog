@@ -139,6 +139,8 @@ enum Scanner {
             }
         }
 
+        try db.updateFolderSizes(volumeID: volumeID)
+
         let finish = try db.prepare("UPDATE volumes SET scanned_at = ?, item_count = ? WHERE id = ?")
         finish.bind(1, Int64(Date().timeIntervalSince1970))
         finish.bind(2, Int64(count))
