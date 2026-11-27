@@ -11,8 +11,16 @@ By zelomac.
   files (read-only: nothing on the drive is ever changed).
 - **Search all drives at once** by any part of a name, with an optional
   extension filter (for example `jpg cr2`).
-- **Browse folders offline.** See what's on a drive while it sits in a drawer.
-- **Connected or not:** a green dot marks the drives that are plugged in.
+- **Browse offline** in a list (folders open in place) or in Finder-style columns,
+  with Size, Free, Kind, Tags and Modified. Folders show their total size.
+- **Inspector** panel with the details of any drive, folder or file, and your own
+  comments on each drive.
+- **Drive kind** (USB HD, SSD, SD card…), guessed from the connection and editable.
+- **Drive icons and Finder tags** are kept, so you see them even offline.
+- **Connected or not:** a green dot marks the drives that are plugged in. When a
+  cataloged drive is connected, the app offers to re-scan it (and eject it after).
+- **Batch Scan** several connected drives in a row.
+- **The Mac's own disk** can be cataloged too (system and cloud folders are skipped).
 - **Reveal in Finder** when the drive is connected.
 - **Re-scan** a drive to update its catalog, or delete a catalog you no longer need.
 

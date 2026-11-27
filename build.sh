@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 
 APP_NAME="DiskCatalog"
 BUNDLE_ID="app.diskcatalog"
-VERSION="0.1.0"
+VERSION="0.2.0"
 APP="dist/$APP_NAME.app"
 
 # The default "swiftbuild" engine fails to start under Command Line Tools
