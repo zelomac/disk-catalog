@@ -63,3 +63,7 @@ cd disk-catalog
 
 The app is built into `dist/DiskCatalog.app` as a universal binary
 (Apple Silicon + Intel).
+
+## License
+
+MIT © zelomac. See [LICENSE](LICENSE).
