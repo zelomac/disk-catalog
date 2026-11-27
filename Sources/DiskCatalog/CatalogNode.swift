@@ -16,7 +16,9 @@ struct CatalogNode: Identifiable, Hashable {
     var isContainer: Bool { item?.isDir ?? true }
     var name: String { item?.name ?? volume.name }
     var path: String { item?.path ?? "" }  // relative to the drive root
-    var size: Int64? { item == nil ? volume.filesSize : item?.size }
+    /// Drives: space used on the disk at scan time (sparse files such as VM disks
+    /// declare far more than they take). Folders and files: size as the Finder shows it.
+    var size: Int64? { item == nil ? volume.used : item?.size }
     var free: Int64? { item == nil ? volume.free : nil }
     var modifiedAt: Date? { item?.modifiedAt }
     var tags: [FinderTag] { item?.tags ?? [] }
