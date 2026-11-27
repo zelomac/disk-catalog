@@ -19,6 +19,13 @@ enum Scanner {
         ".Spotlight-V100", ".fseventsd", ".Trashes", ".TemporaryItems", ".DocumentRevisions-V100",
     ]
 
+    /// Top-level folders of the startup disk that hold macOS itself, devices, or
+    /// other mounted drives (/Volumes, /System/Volumes). Apps, Library and Users are kept.
+    private static let startupDiskSkips: Set<String> = [
+        "System", "Volumes", "private", "dev", "cores", "bin", "sbin", "usr",
+        ".vol", ".nofollow", ".resolve", "Network",
+    ]
+
     private static let keys: [URLResourceKey] = [
         .isDirectoryKey, .fileSizeKey, .contentModificationDateKey, .creationDateKey,
     ]
@@ -108,7 +115,8 @@ enum Scanner {
             let values = try? url.resourceValues(forKeys: Set(keys))
             let isDir = values?.isDirectory ?? false
 
-            if isDir && skippedFolders.contains(name) {
+            if isDir && (skippedFolders.contains(name)
+                || (volume.isInternal && enumerator.level == 1 && startupDiskSkips.contains(name))) {
                 enumerator.skipDescendants()
                 continue
             }

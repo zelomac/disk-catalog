@@ -82,11 +82,11 @@ struct ContentView: View {
         }
         .toolbar {
             Menu("Catalog Drive…", systemImage: "plus") {
-                if mounted.volumes.isEmpty {
+                if !mounted.volumes.contains(where: { !$0.isInternal }) {
                     Text("No external drives connected")
                 }
                 ForEach(mounted.volumes) { volume in
-                    Button(volume.name) { scan.start(volume) }
+                    Button(volume.isInternal ? "\(volume.name) (this Mac)" : volume.name) { scan.start(volume) }
                 }
             }
             .help("Catalog a connected drive")
@@ -150,7 +150,7 @@ struct ContentView: View {
     private var rescanOffers: [CatalogVolume] {
         let never = Set(neverOfferRescan.split(separator: "\n").map(String.init))
         return store.volumes.filter { volume in
-            mountedDrives[volume.uuid] != nil
+            mountedDrives[volume.uuid].map { !$0.isInternal } == true
                 && !dismissedOffers.contains(volume.uuid)
                 && !never.contains(volume.uuid)
         }

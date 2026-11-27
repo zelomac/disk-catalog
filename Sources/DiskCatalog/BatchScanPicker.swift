@@ -10,7 +10,8 @@ struct BatchScanPicker: View {
     @ViewState private var eject = false
 
     var body: some View {
-        let chosen = chosen ?? Set(drives.map(\.catalogKey))
+        // By default every external drive; the Mac's own disk only if ticked.
+        let chosen = chosen ?? Set(drives.filter { !$0.isInternal }.map(\.catalogKey))
         VStack(alignment: .leading, spacing: 10) {
             Text("Batch Scan").font(.headline)
             if drives.isEmpty {
@@ -30,7 +31,7 @@ struct BatchScanPicker: View {
                         }
                     )) {
                         HStack {
-                            Text(drive.name)
+                            Text(drive.isInternal ? "\(drive.name) (this Mac)" : drive.name)
                             Text(catalogedKeys.contains(drive.catalogKey) ? "re-scan" : "new")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)

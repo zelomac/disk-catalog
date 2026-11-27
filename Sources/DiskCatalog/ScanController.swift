@@ -62,7 +62,7 @@ final class ScanController {
                 self.work = work
                 do {
                     let result = try await work.value
-                    let ejectMessage = ejectWhenDone ? await Self.eject(volume.url) : nil
+                    let ejectMessage = ejectWhenDone && !volume.isInternal ? await Self.eject(volume.url) : nil
                     outcomes.append(Outcome(name: volume.name, result: result, error: nil,
                                             ejectMessage: ejectMessage))
                 } catch is CancellationError {
