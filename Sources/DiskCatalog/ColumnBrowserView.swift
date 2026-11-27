@@ -50,6 +50,7 @@ struct ColumnBrowserView: View {
                 HStack {
                     NodeLabel(node: node, isOnline: actions.isOnline(node.volume))
                     Spacer(minLength: 4)
+                    if !node.tags.isEmpty { TagDots(tags: node.tags) }
                     if node.isContainer {
                         Image(systemName: "chevron.right")
                             .font(.caption2.weight(.semibold))

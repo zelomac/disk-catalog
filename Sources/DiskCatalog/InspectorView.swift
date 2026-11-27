@@ -14,9 +14,7 @@ struct InspectorView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack(spacing: 10) {
-                        Image(systemName: node.systemImage)
-                            .font(.largeTitle)
-                            .foregroundStyle(node.isContainer && !node.isDrive ? Color.accentColor : .secondary)
+                        NodeIcon(node: node, size: 40)
                         Text(node.name)
                             .font(.headline)
                             .lineLimit(3)
@@ -86,6 +84,7 @@ struct InspectorView: View {
             Detail(label: "Path:", value: "/" + node.path),
             Detail(label: "Created:", value: item?.createdAt?.formatted(date: .long, time: .shortened) ?? "–"),
             Detail(label: "Modified:", value: item?.modifiedAt?.formatted(date: .long, time: .shortened) ?? "–"),
+            Detail(label: "Tags:", value: node.tags.isEmpty ? "–" : node.tags.map(\.name).joined(separator: ", ")),
             Detail(label: "Status:", value: status),
         ]
     }

@@ -123,6 +123,24 @@ final class Database {
                 throw error
             }
         }
+
+        // Version 4: each drive's icon (PNG) and the Finder tags of each item.
+        if try userVersion() < 4 {
+            try exec("BEGIN IMMEDIATE")
+            do {
+                if try userVersion() < 4 {
+                    try exec("""
+                        ALTER TABLE volumes ADD COLUMN icon BLOB;
+                        ALTER TABLE items ADD COLUMN tags TEXT;
+                        PRAGMA user_version = 4;
+                        """)
+                }
+                try exec("COMMIT")
+            } catch {
+                try? exec("ROLLBACK")
+                throw error
+            }
+        }
     }
 
     /// Sets each folder's size to the total of the files inside it, at any depth.
@@ -173,6 +191,13 @@ final class Statement {
         if let value { sqlite3_bind_int64(stmt, index, value) } else { sqlite3_bind_null(stmt, index) }
     }
 
+    func bind(_ index: Int32, _ value: Data?) {
+        guard let value else { sqlite3_bind_null(stmt, index); return }
+        _ = value.withUnsafeBytes { buffer in
+            sqlite3_bind_blob(stmt, index, buffer.baseAddress, Int32(buffer.count), SQLITE_TRANSIENT)
+        }
+    }
+
     func bind(_ index: Int32, _ value: String?) {
         if let value { sqlite3_bind_text(stmt, index, value, -1, SQLITE_TRANSIENT) } else { sqlite3_bind_null(stmt, index) }
     }
@@ -191,6 +216,12 @@ final class Statement {
 
     func optionalInt64(_ column: Int32) -> Int64? {
         sqlite3_column_type(stmt, column) == SQLITE_NULL ? nil : int64(column)
+    }
+
+    func optionalData(_ column: Int32) -> Data? {
+        guard sqlite3_column_type(stmt, column) != SQLITE_NULL,
+              let bytes = sqlite3_column_blob(stmt, column) else { return nil }
+        return Data(bytes: bytes, count: Int(sqlite3_column_bytes(stmt, column)))
     }
 
     func optionalText(_ column: Int32) -> String? {

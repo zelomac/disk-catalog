@@ -28,11 +28,12 @@ enum Scanner {
         var count = 0
     }
 
-    static func scan(_ volume: MountedVolume, progress: @Sendable (ScanProgress) -> Void) throws -> ScanResult {
+    static func scan(_ volume: MountedVolume, icon: Data?,
+                     progress: @Sendable (ScanProgress) -> Void) throws -> ScanResult {
         let db = try Database()
         try db.exec("BEGIN IMMEDIATE")
         do {
-            let result = try scan(volume, into: db, progress: progress)
+            let result = try scan(volume, icon: icon, into: db, progress: progress)
             try db.exec("COMMIT")
             return result
         } catch {
@@ -41,14 +42,15 @@ enum Scanner {
         }
     }
 
-    private static func scan(_ volume: MountedVolume, into db: Database,
+    private static func scan(_ volume: MountedVolume, icon: Data?, into db: Database,
                              progress: @Sendable (ScanProgress) -> Void) throws -> ScanResult {
         let uuid = volume.catalogKey
         let upsert = try db.prepare("""
-            INSERT INTO volumes (uuid, name, capacity, used, format, kind) VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO volumes (uuid, name, capacity, used, format, kind, icon) VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(uuid) DO UPDATE SET name = excluded.name, capacity = excluded.capacity,
                 used = excluded.used, format = excluded.format,
-                kind = coalesce(volumes.kind, excluded.kind)  -- keep the user's choice
+                kind = coalesce(volumes.kind, excluded.kind),  -- keep the user's choice
+                icon = coalesce(excluded.icon, volumes.icon)
             RETURNING id, item_count
             """)
         upsert.bind(1, uuid)
@@ -57,6 +59,7 @@ enum Scanner {
         upsert.bind(4, volume.capacity - volume.available)
         upsert.bind(5, volume.format)
         upsert.bind(6, DriveKind.guess(for: volume.url))
+        upsert.bind(7, icon)
         guard try upsert.step() else { throw DatabaseError(description: "Volume upsert returned no id") }
         let volumeID = upsert.int64(0)
         let previousItemCount = upsert.optionalInt64(1) ?? 0  // 0 on a first scan
@@ -79,8 +82,8 @@ enum Scanner {
         try clear.step()
 
         let insert = try db.prepare("""
-            INSERT INTO items (volume_id, parent_id, name, path, is_dir, size, modified_at, created_at, ext)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO items (volume_id, parent_id, name, path, is_dir, size, modified_at, created_at, ext, tags)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """)
 
         let errors = ErrorCounter()
@@ -127,6 +130,7 @@ enum Scanner {
             insert.bind(7, values?.contentModificationDate.map { Int64($0.timeIntervalSince1970) })
             insert.bind(8, values?.creationDate.map { Int64($0.timeIntervalSince1970) })
             insert.bind(9, ext.isEmpty ? nil : ext)
+            insert.bind(10, FinderTag.read(path: url.path))
             try insert.step()
             insert.reset()
 

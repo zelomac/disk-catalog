@@ -19,6 +19,7 @@ struct CatalogNode: Identifiable, Hashable {
     var size: Int64? { item == nil ? volume.filesSize : item?.size }
     var free: Int64? { item == nil ? volume.free : nil }
     var modifiedAt: Date? { item?.modifiedAt }
+    var tags: [FinderTag] { item?.tags ?? [] }
 
     @MainActor var kind: String {
         guard let item else { return volume.kind ?? DriveKind.unknown }

@@ -47,10 +47,14 @@ struct ContentView: View {
         .onChange(of: searchText.isEmpty) { selected = nil }
         .onChange(of: store.revision) { selected = nil }
         .task(id: mounted.volumes.map(\.catalogKey)) {
-            // Fill in the kind of connected drives cataloged before kinds existed.
-            for volume in store.volumes where volume.kind == nil {
-                if let drive = mountedDrives[volume.uuid], let kind = DriveKind.guess(for: drive.url) {
+            // Fill in the kind and icon of connected drives cataloged before these existed.
+            for volume in store.volumes {
+                guard let drive = mountedDrives[volume.uuid] else { continue }
+                if volume.kind == nil, let kind = DriveKind.guess(for: drive.url) {
                     store.setKind(kind, volumeID: volume.id)
+                }
+                if volume.iconData == nil, let icon = VolumeIcon.pngData(for: drive.url) {
+                    store.setIcon(icon, volumeID: volume.id)
                 }
             }
         }

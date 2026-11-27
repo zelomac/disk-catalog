@@ -42,6 +42,8 @@ struct SearchResultsView: View {
                 TableColumn("Name") { item in
                     Label(item.name, systemImage: item.isDir ? "folder" : "doc")
                 }
+                TableColumn("Tags") { item in TagDots(tags: item.tags) }
+                    .width(min: 30, ideal: 40)
                 TableColumn("Drive") { item in
                     Text(item.volumeName).foregroundStyle(.secondary)
                 }
@@ -86,7 +88,8 @@ struct SearchResultsView: View {
     private func node(_ result: SearchResult) -> CatalogNode? {
         guard let volume = store.volumes.first(where: { $0.uuid == result.volumeUUID }) else { return nil }
         let item = CatalogItem(id: result.id, name: result.name, path: result.path, isDir: result.isDir,
-                               size: result.size, modifiedAt: result.modifiedAt, createdAt: result.createdAt)
+                               size: result.size, modifiedAt: result.modifiedAt, createdAt: result.createdAt,
+                               tags: result.tags)
         return CatalogNode(volume: volume, item: item)
     }
 

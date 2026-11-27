@@ -13,6 +13,7 @@ struct CatalogVolume: Identifiable, Hashable {
     let filesSize: Int64  // total size of the cataloged files
     var note: String?  // the user's comments about this drive
     var kind: String?  // "USB HD", "SD card"… nil if unknown
+    var iconData: Data?  // PNG captured at scan time
 
     var free: Int64 { capacity - used }
 }
@@ -25,6 +26,7 @@ struct CatalogItem: Identifiable, Hashable {
     let size: Int64?
     let modifiedAt: Date?
     let createdAt: Date?
+    var tags: [FinderTag] = []
 }
 
 struct SearchResult: Identifiable, Hashable {
@@ -35,6 +37,7 @@ struct SearchResult: Identifiable, Hashable {
     let size: Int64?
     let modifiedAt: Date?
     let createdAt: Date?
+    var tags: [FinderTag] = []
     let volumeName: String
     let volumeUUID: String
 
@@ -70,7 +73,7 @@ final class CatalogStore {
                 SELECT v.id, v.uuid, v.name, v.capacity, v.used, v.format, v.scanned_at, v.item_count,
                     (SELECT ifnull(sum(size), 0) FROM items
                      WHERE volume_id = v.id AND parent_id IS NULL),
-                    v.note, v.kind
+                    v.note, v.kind, v.icon
                 FROM volumes v ORDER BY v.name COLLATE NOCASE
                 """)
             var result: [CatalogVolume] = []
@@ -79,7 +82,8 @@ final class CatalogStore {
                     id: stmt.int64(0), uuid: stmt.text(1), name: stmt.text(2),
                     capacity: stmt.int64(3), used: stmt.int64(4), format: stmt.text(5),
                     scannedAt: stmt.optionalInt64(6).map(date), itemCount: stmt.int64(7),
-                    filesSize: stmt.int64(8), note: stmt.optionalText(9), kind: stmt.optionalText(10)))
+                    filesSize: stmt.int64(8), note: stmt.optionalText(9), kind: stmt.optionalText(10),
+                    iconData: stmt.optionalData(11)))
             }
             volumes = result
             revision += 1
@@ -122,6 +126,22 @@ final class CatalogStore {
     }
 
     /// Changes the kind of a drive. Kept across re-scans.
+    /// Stores a drive's icon (for drives cataloged before icons were kept).
+    func setIcon(_ data: Data, volumeID: Int64) {
+        guard let db else { return }
+        do {
+            let stmt = try db.prepare("UPDATE volumes SET icon = ? WHERE id = ?")
+            stmt.bind(1, data)
+            stmt.bind(2, volumeID)
+            try stmt.step()
+            if let index = volumes.firstIndex(where: { $0.id == volumeID }) {
+                volumes[index].iconData = data
+            }
+        } catch {
+            errorMessage = String(describing: error)
+        }
+    }
+
     func setKind(_ kind: String, volumeID: Int64) {
         guard let db else { return }
         do {
@@ -142,7 +162,7 @@ final class CatalogStore {
         guard let db else { return [] }
         do {
             let stmt = try db.prepare("""
-                SELECT id, name, path, is_dir, size, modified_at, created_at FROM items
+                SELECT id, name, path, is_dir, size, modified_at, created_at, tags FROM items
                 WHERE volume_id = ? AND parent_id IS ?
                 ORDER BY is_dir DESC, name COLLATE NOCASE
                 """)
@@ -154,7 +174,8 @@ final class CatalogStore {
                     id: stmt.int64(0), name: stmt.text(1), path: stmt.text(2),
                     isDir: stmt.int64(3) != 0, size: stmt.optionalInt64(4),
                     modifiedAt: stmt.optionalInt64(5).map(date),
-                    createdAt: stmt.optionalInt64(6).map(date)))
+                    createdAt: stmt.optionalInt64(6).map(date),
+                    tags: FinderTag.parse(stmt.optionalText(7))))
             }
             return result
         } catch {
@@ -196,7 +217,7 @@ final class CatalogStore {
 
         do {
             let stmt = try db.prepare("""
-                SELECT i.id, i.name, i.path, i.is_dir, i.size, i.modified_at, v.name, v.uuid, i.created_at
+                SELECT i.id, i.name, i.path, i.is_dir, i.size, i.modified_at, v.name, v.uuid, i.created_at, i.tags
                 FROM items i JOIN volumes v ON v.id = i.volume_id
                 WHERE \(conditions.joined(separator: " AND "))
                 ORDER BY i.name COLLATE NOCASE
@@ -212,6 +233,7 @@ final class CatalogStore {
                     isDir: stmt.int64(3) != 0, size: stmt.optionalInt64(4),
                     modifiedAt: stmt.optionalInt64(5).map(date),
                     createdAt: stmt.optionalInt64(8).map(date),
+                    tags: FinderTag.parse(stmt.optionalText(9)),
                     volumeName: stmt.text(6), volumeUUID: stmt.text(7)))
             }
             return result

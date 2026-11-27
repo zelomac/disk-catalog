@@ -50,6 +50,8 @@ struct OutlineListView: View {
                     Text(row.node.kind).foregroundStyle(.secondary)
                 }
                 .width(min: 70, ideal: 120)
+                TableColumn("Tags") { row in TagDots(tags: row.node.tags) }
+                    .width(min: 30, ideal: 50)
                 TableColumn("Modified") { row in
                     Text(Format.date(row.node.modifiedAt)).foregroundStyle(.secondary)
                 }
@@ -114,9 +116,7 @@ struct NodeLabel: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: node.systemImage)
-                .foregroundStyle(node.isContainer && !node.isDrive ? Color.accentColor : .secondary)
-                .frame(width: 16)
+            NodeIcon(node: node, size: 16)
             Text(node.name)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -126,6 +126,26 @@ struct NodeLabel: View {
                     .frame(width: 7, height: 7)
                     .help(isOnline ? "Connected" : "Not connected")
             }
+        }
+    }
+}
+
+/// The drive's own icon if it has one, otherwise a symbol.
+struct NodeIcon: View {
+    let node: CatalogNode
+    let size: CGFloat
+
+    var body: some View {
+        if node.isDrive, let image = VolumeIcon.image(for: node.volume) {
+            Image(nsImage: image)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: size, height: size)
+        } else {
+            Image(systemName: node.systemImage)
+                .font(.system(size: size * 0.8))
+                .foregroundStyle(node.isContainer && !node.isDrive ? Color.accentColor : .secondary)
+                .frame(width: size, height: size)
         }
     }
 }
