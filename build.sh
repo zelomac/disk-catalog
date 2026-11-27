@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 APP_NAME="DiskCatalog"
-BUNDLE_ID="com.zelomac.diskcatalog"
+BUNDLE_ID="app.diskcatalog"
 VERSION="0.1.0"
 APP="dist/$APP_NAME.app"
 
