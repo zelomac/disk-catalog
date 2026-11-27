@@ -41,14 +41,39 @@ Requires macOS 14 or later. Runs on Apple Silicon and Intel Macs.
 
 ## Your data
 
-Everything lives in one file:
+The app and your catalogs are kept apart. All the information about all your
+drives lives in one folder:
 
 ```
-~/Library/Application Support/DiskCatalog/catalog.sqlite
+~/Library/Application Support/DiskCatalog/
 ```
 
-Use **Disk Catalog → Show Catalog in Finder** to find it. To move to a new Mac,
-copy the app and this file (quit the app first).
+The Library folder is hidden in the Finder. The easy way to get there is
+**Disk Catalog → Show Catalog in Finder**, which selects the `catalog.sqlite` file.
+
+### Move to another Mac
+
+Copying only the app gives you an empty app on the new Mac. Bring the catalog folder too:
+
+1. **Quit Disk Catalog** (⌘Q) so everything is written to disk.
+2. Copy to an external drive:
+   - **DiskCatalog.app** from your Applications folder;
+   - the whole **DiskCatalog** folder shown by *Show Catalog in Finder*. Copy the
+     folder, not just the file: it may hold helper files ending in `-wal` and `-shm`.
+3. On the new Mac:
+   - put the app in **Applications**;
+   - in the Finder, choose **Go → Go to Folder…**, type
+     `~/Library/Application Support/`, and paste the **DiskCatalog** folder there.
+4. Open the app. Every drive is back in the sidebar and search works right away.
+
+Drives are recognized by their internal volume ID, not by the Mac, so the green
+"connected" dot keeps working on the new Mac. The new Mac may ask you to approve
+the first launch again (see [Install](#install)).
+
+### Back up
+
+That same **DiskCatalog** folder is all you need to back up. If you lose it, you
+would have to catalog every drive again.
 
 ## Build from source
 
