@@ -10,6 +10,9 @@ struct CatalogVolume: Identifiable, Hashable {
     let format: String
     let scannedAt: Date?
     let itemCount: Int64
+    let filesSize: Int64  // total size of the cataloged files
+
+    var free: Int64 { capacity - used }
 }
 
 struct CatalogItem: Identifiable, Hashable {
@@ -57,15 +60,18 @@ final class CatalogStore {
         guard let db else { return }
         do {
             let stmt = try db.prepare("""
-                SELECT id, uuid, name, capacity, used, format, scanned_at, item_count
-                FROM volumes ORDER BY name COLLATE NOCASE
+                SELECT v.id, v.uuid, v.name, v.capacity, v.used, v.format, v.scanned_at, v.item_count,
+                    (SELECT ifnull(sum(size), 0) FROM items
+                     WHERE volume_id = v.id AND parent_id IS NULL)
+                FROM volumes v ORDER BY v.name COLLATE NOCASE
                 """)
             var result: [CatalogVolume] = []
             while try stmt.step() {
                 result.append(CatalogVolume(
                     id: stmt.int64(0), uuid: stmt.text(1), name: stmt.text(2),
                     capacity: stmt.int64(3), used: stmt.int64(4), format: stmt.text(5),
-                    scannedAt: stmt.optionalInt64(6).map(date), itemCount: stmt.int64(7)))
+                    scannedAt: stmt.optionalInt64(6).map(date), itemCount: stmt.int64(7),
+                    filesSize: stmt.int64(8)))
             }
             volumes = result
         } catch {
