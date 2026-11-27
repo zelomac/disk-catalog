@@ -26,6 +26,16 @@ enum Scanner {
         ".vol", ".nofollow", ".resolve", "Network",
     ]
 
+    /// Cloud folders inside a user's Library: Google Drive, Dropbox, OneDrive
+    /// (CloudStorage) and iCloud Drive (Mobile Documents). Their files live online,
+    /// and listing them can stall the scan while the cloud service answers.
+    private static let cloudFolders: Set<String> = ["CloudStorage", "Mobile Documents"]
+
+    private static func isCloudFolder(_ url: URL) -> Bool {
+        cloudFolders.contains(url.lastPathComponent)
+            && url.deletingLastPathComponent().lastPathComponent == "Library"
+    }
+
     private static let keys: [URLResourceKey] = [
         .isDirectoryKey, .fileSizeKey, .contentModificationDateKey, .creationDateKey,
     ]
@@ -116,7 +126,8 @@ enum Scanner {
             let isDir = values?.isDirectory ?? false
 
             if isDir && (skippedFolders.contains(name)
-                || (volume.isInternal && enumerator.level == 1 && startupDiskSkips.contains(name))) {
+                || (volume.isInternal && enumerator.level == 1 && startupDiskSkips.contains(name))
+                || (volume.isInternal && isCloudFolder(url))) {
                 enumerator.skipDescendants()
                 continue
             }
