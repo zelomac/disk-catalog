@@ -17,8 +17,12 @@ By zelomac.
   comments on each drive.
 - **Drive kind** (USB HD, SSD, SD card…), guessed from the connection and editable.
 - **Drive icons and Finder tags** are kept, so you see them even offline.
-- **Connected or not:** a green dot marks the drives that are plugged in. When a
-  cataloged drive is connected, the app offers to re-scan it (and eject it after).
+- **Connected or not:** a green dot marks the drives that are plugged in.
+- **Activity panel:** when you plug in a drive, a small floating panel offers to
+  Rescan it (cataloged drives) or Scan / Scan and Eject it (new drives). It can be
+  turned off per drive or in Settings.
+- **Menu bar icon:** the app keeps watching for drives with its window closed.
+  Settings can also open it at login.
 - **Batch Scan** several connected drives in a row.
 - **The Mac's own disk** can be cataloged too (system and cloud folders are skipped).
 - **Reveal in Finder** when the drive is connected.

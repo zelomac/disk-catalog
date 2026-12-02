@@ -5,18 +5,16 @@ struct ContentView: View {
         case list, columns
     }
 
-    @ViewState private var mounted = MountedVolumes()
-    @ViewState private var scan = ScanController()
-    @ViewState private var store = CatalogStore()
+    let model: AppModel
+    private var mounted: MountedVolumes { model.mounted }
+    private var scan: ScanController { model.scan }
+    private var store: CatalogStore { model.store }
+
     @ViewState private var searchText = ""
     @ViewState private var volumeToDelete: CatalogVolume?
     @ViewState private var selected: CatalogNode?
     @AppStorage("viewMode") private var viewMode = ViewMode.list
     @AppStorage("showInspector") private var showInspector = true
-    /// Drives whose re-scan offer was closed for now (until the app quits).
-    @ViewState private var dismissedOffers = Set<String>()
-    /// Drives the user never wants a re-scan offer for: volume UUIDs, one per line.
-    @AppStorage("neverOfferRescan") private var neverOfferRescan = ""
     @ViewState private var showBatchScan = false
 
     var body: some View {
@@ -35,27 +33,10 @@ struct ContentView: View {
                         .frame(maxHeight: .infinity)
                         StatusBar(store: store)
                     }
+                } else if viewMode == .list {
+                    OutlineListView(store: store, actions: actions, selected: $selected)
                 } else {
-                    VStack(spacing: 0) {
-                        if !rescanOffers.isEmpty {
-                            RescanOffers(
-                                volumes: rescanOffers,
-                                rescan: { volume, eject in
-                                    dismissedOffers.insert(volume.uuid)
-                                    if let drive = mountedDrives[volume.uuid] {
-                                        scan.start(drive, ejectWhenDone: eject)
-                                    }
-                                },
-                                dismiss: { dismissedOffers.insert($0.uuid) },
-                                neverAgain: { neverOfferRescan += $0.uuid + "\n" }
-                            )
-                        }
-                        if viewMode == .list {
-                            OutlineListView(store: store, actions: actions, selected: $selected)
-                        } else {
-                            ColumnBrowserView(store: store, actions: actions, selected: $selected)
-                        }
-                    }
+                    ColumnBrowserView(store: store, actions: actions, selected: $selected)
                 }
             }
             .navigationTitle("Disk Catalog")
@@ -99,7 +80,6 @@ struct ContentView: View {
                         catalogedKeys: Set(store.volumes.map(\.uuid)),
                         start: { drives, eject in
                             showBatchScan = false
-                            dismissedOffers.formUnion(drives.map(\.catalogKey))
                             scan.start(drives, ejectWhenDone: eject)
                         }
                     )
@@ -116,13 +96,11 @@ struct ContentView: View {
                 .help("Show or hide the Inspector")
         }
         .sheet(isPresented: Binding(
-            get: { scan.volume != nil },
+            // Scans started from the Activity panel show their progress there instead.
+            get: { scan.volume != nil && scan.presentsSheet },
             set: { if !$0 { scan.dismiss() } }
         )) {
             ScanSheet(scan: scan)
-        }
-        .onChange(of: scan.isScanning) { _, scanning in
-            if !scanning { store.reload() }
         }
         .confirmationDialog(
             "Delete the catalog of “\(volumeToDelete?.name ?? "")”?",
@@ -144,16 +122,6 @@ struct ContentView: View {
             rescan: { volume in if let drive = drives[volume.uuid] { scan.start(drive) } },
             delete: { volume in volumeToDelete = volume }
         )
-    }
-
-    /// Cataloged drives that are connected, minus those the user closed or turned off.
-    private var rescanOffers: [CatalogVolume] {
-        let never = Set(neverOfferRescan.split(separator: "\n").map(String.init))
-        return store.volumes.filter { volume in
-            mountedDrives[volume.uuid].map { !$0.isInternal } == true
-                && !dismissedOffers.contains(volume.uuid)
-                && !never.contains(volume.uuid)
-        }
     }
 
     /// Connected drives, keyed like their catalog (volume UUID).

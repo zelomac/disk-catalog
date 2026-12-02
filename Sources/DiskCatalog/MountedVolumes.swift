@@ -21,15 +21,37 @@ struct MountedVolume: Identifiable, Hashable {
 @Observable
 final class MountedVolumes {
     private(set) var volumes: [MountedVolume] = []
+    /// Called when an external drive (one that passes the filter below) is mounted.
+    @ObservationIgnored var onMount: ((MountedVolume) -> Void)?
+    /// Called with the catalog key of a drive that was unmounted.
+    @ObservationIgnored var onUnmount: ((String) -> Void)?
 
     init() {
         refresh()
         let center = NSWorkspace.shared.notificationCenter
-        for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification] {
-            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.refresh() }
-            }
+        center.addObserver(forName: NSWorkspace.didMountNotification, object: nil, queue: .main) { [weak self] note in
+            let url = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL
+            MainActor.assumeIsolated { self?.mounted(url) }
         }
+        center.addObserver(forName: NSWorkspace.didUnmountNotification, object: nil, queue: .main) { [weak self] note in
+            let url = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL
+            MainActor.assumeIsolated { self?.unmounted(url) }
+        }
+    }
+
+    private func mounted(_ url: URL?) {
+        refresh()
+        guard let url else { return }
+        let path = url.standardizedFileURL.path
+        if let drive = volumes.first(where: { !$0.isInternal && $0.url.standardizedFileURL.path == path }) {
+            onMount?(drive)
+        }
+    }
+
+    private func unmounted(_ url: URL?) {
+        let gone = volumes.filter { !$0.isInternal && $0.url.standardizedFileURL.path == url?.standardizedFileURL.path }
+        refresh()
+        for drive in gone { onUnmount?(drive.catalogKey) }
     }
 
     func refresh() {

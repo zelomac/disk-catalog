@@ -26,6 +26,10 @@ final class ScanController {
     private(set) var position = 0  // 1-based index of the drive being scanned
     private(set) var total = 0
     private(set) var outcomes: [Outcome] = []
+    /// False when the scan was started from the Activity panel, which shows its own progress.
+    private(set) var presentsSheet = true
+    /// Called when a scan (or a batch) ends, so the catalog can be reloaded.
+    @ObservationIgnored var onFinish: (() -> Void)?
     private var work: Task<ScanResult, Error>?
     private var cancelRequested = false
 
@@ -34,14 +38,15 @@ final class ScanController {
         return false
     }
 
-    func start(_ volume: MountedVolume, ejectWhenDone: Bool = false) {
-        start([volume], ejectWhenDone: ejectWhenDone)
+    func start(_ volume: MountedVolume, ejectWhenDone: Bool = false, presentsSheet: Bool = true) {
+        start([volume], ejectWhenDone: ejectWhenDone, presentsSheet: presentsSheet)
     }
 
     /// Scans the drives one after another. A failure moves on to the next drive;
     /// Cancel stops the whole queue.
-    func start(_ volumes: [MountedVolume], ejectWhenDone: Bool = false) {
+    func start(_ volumes: [MountedVolume], ejectWhenDone: Bool = false, presentsSheet: Bool = true) {
         guard !volumes.isEmpty, !isScanning else { return }
+        self.presentsSheet = presentsSheet
         outcomes = []
         total = volumes.count
         cancelRequested = false
@@ -53,7 +58,7 @@ final class ScanController {
                 position = index + 1
                 state = .scanning(ScanProgress(itemCount: 0, currentFolder: "", fraction: 0))
                 let icon = VolumeIcon.pngData(for: volume.url)  // AppKit drawing: main thread
-                // The controller lives as long as the window, so holding it here is fine.
+                // The controller lives as long as the app, so holding it here is fine.
                 let work = Task.detached(priority: .userInitiated) {
                     try Scanner.scan(volume, icon: icon) { progress in
                         Task { @MainActor in self.report(progress) }
@@ -73,6 +78,7 @@ final class ScanController {
                 }
             }
             state = cancelRequested ? .cancelled : .finished
+            onFinish?()
         }
     }
 
